@@ -1,0 +1,2 @@
+Only authorized administrators may modify production configuration.
+All security-relevant changes require a documented approval.
