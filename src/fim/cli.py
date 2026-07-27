@@ -8,10 +8,13 @@ from typing import Annotated
 import typer
 from rich.console import Console
 from rich.table import Table
+from sqlmodel import Session
 
 from fim.config import FimConfig, FimConfigError, load_config
 from fim.integrity.baseline import FIMBaselineError, create_baseline, update_baseline
+from fim.integrity.comparator import compare_to_baseline
 from fim.models.baseline import BaselineSummary
+from fim.storage.database import init_db
 
 app = typer.Typer(help="Security-focused file integrity monitoring.")
 baseline_app = typer.Typer(help="Create and update trusted filesystem snapshots.")
@@ -69,6 +72,28 @@ def baseline_update(
         raise typer.Exit(code=2) from exc
     console.print("[green]Baseline updated[/green]")
     console.print(_summary_table(summary))
+
+
+@app.command("scan")
+def scan(
+    path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Compare PATH with its trusted baseline."""
+
+    config = _config(config_path)
+    engine = init_db(config.database_path)
+    with Session(engine) as session:
+        result = compare_to_baseline(path, config, session)
+        session.commit()
+    console.print(f"Scan complete — {len(result.events)} changes detected")
+    table = Table("Change type", "Count")
+    for change_type, count in sorted(result.counts.items()):
+        table.add_row(change_type, str(count))
+    console.print(table)
+    console.print(f"Scan ID: {result.scan_id[:8]}")
+    if result.events:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

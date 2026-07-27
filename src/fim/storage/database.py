@@ -13,6 +13,7 @@ from sqlmodel import Session, SQLModel, create_engine
 # Import table modules before create_all so their metadata is registered.
 from fim.models.baseline import BaselineFile as BaselineFile
 from fim.models.event import AuditLog as AuditLog
+from fim.models.event import Event as Event
 
 
 def create_db_engine(database_path: Path) -> Engine:

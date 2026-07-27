@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import getpass
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -66,20 +67,29 @@ def _capture(root_path: Path, config: FimConfig, session: Session) -> BaselineSu
                 continue
             try:
                 metadata = collect_metadata(candidate, allowed_root=root)
-                if metadata.is_symlink or metadata.file_type != "file":
+                if metadata.file_type not in {"file", "symlink"}:
                     skipped += 1
                     continue
                 if metadata.size > config.max_file_size_bytes:
                     skipped += 1
                     continue
-                sha256 = compute_sha256(
-                    candidate, max_file_size_bytes=config.max_file_size_bytes
-                )
-                sha512 = (
-                    compute_sha512(candidate, max_file_size_bytes=config.max_file_size_bytes)
-                    if "sha512" in config.hash_algorithms
-                    else None
-                )
+                if metadata.is_symlink:
+                    target_bytes = (metadata.symlink_target or "").encode()
+                    sha256 = hashlib.sha256(target_bytes).hexdigest()
+                    sha512 = (
+                        hashlib.sha512(target_bytes).hexdigest()
+                        if "sha512" in config.hash_algorithms
+                        else None
+                    )
+                else:
+                    sha256 = compute_sha256(
+                        candidate, max_file_size_bytes=config.max_file_size_bytes
+                    )
+                    sha512 = (
+                        compute_sha512(candidate, max_file_size_bytes=config.max_file_size_bytes)
+                        if "sha512" in config.hash_algorithms
+                        else None
+                    )
             except (FIMHashingError, FIMPathError, OSError):
                 skipped += 1
                 continue
