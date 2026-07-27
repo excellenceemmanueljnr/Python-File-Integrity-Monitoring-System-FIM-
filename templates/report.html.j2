@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FIM Security Report</title>
+  <style>
+    body { font: 15px system-ui, sans-serif; margin: 2rem; color: #18212f; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #cbd5e1; padding: .5rem; text-align: left; }
+    th { background: #e2e8f0; }
+    .bar { display: inline-block; background: #dc2626; height: .8rem; }
+  </style>
+</head>
+<body>
+  <h1>File Integrity Monitoring Report</h1>
+  <section>
+    <h2>Executive Summary</h2>
+    <p>{{ report.summary.total_alerts }} alerts were included in this report.</p>
+  </section>
+  <section>
+    <h2>Severity Breakdown</h2>
+    {% for severity, count in report.summary.by_severity.items() %}
+      <p>{{ severity }}: {{ count }} <span class="bar" style="width: {{ count * 12 }}px"></span></p>
+    {% endfor %}
+  </section>
+  <section>
+    <h2>Timeline of Events</h2>
+    <table><thead><tr><th>Time</th><th>Change</th><th>File</th></tr></thead><tbody>
+      {% for event in report.events %}
+        <tr><td>{{ event.detected_at }}</td><td>{{ event.change_type }}</td><td>{{ event.file_path }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+  </section>
+  <section>
+    <h2>Affected Files</h2>
+    <table><thead><tr><th>Rule</th><th>Severity</th><th>Risk</th><th>File</th><th>Status</th></tr></thead><tbody>
+      {% for alert in report.alerts %}
+        <tr><td>{{ alert.rule_id }}</td><td>{{ alert.severity }}</td><td>{{ alert.risk_score }}</td><td>{{ alert.file_path }}</td><td>{{ alert.status }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+  </section>
+  <section>
+    <h2>Recommendations</h2>
+    <ul>{% for alert in report.alerts %}<li>{{ alert.rule_id }}: {{ alert.recommended_action }}</li>{% endfor %}</ul>
+  </section>
+</body>
+</html>

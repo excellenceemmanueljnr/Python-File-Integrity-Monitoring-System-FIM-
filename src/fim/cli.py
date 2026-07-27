@@ -19,6 +19,9 @@ from fim.integrity.baseline import FIMBaselineError, create_baseline, update_bas
 from fim.integrity.comparator import compare_to_baseline
 from fim.models.baseline import BaselineSummary
 from fim.models.event import AuditLog
+from fim.reporting.csv_report import generate_csv_report
+from fim.reporting.html_report import generate_html_report
+from fim.reporting.json_report import generate_json_report
 from fim.storage.database import (
     get_alert,
     init_db,
@@ -211,6 +214,33 @@ def alerts_investigate(
     """Move an alert into investigation."""
 
     _transition(alert_id, "Investigating", None, config_path)
+
+
+@app.command("report")
+def report(
+    format_name: Annotated[str, typer.Option("--format", help="json, csv, html, or all")] = "all",
+    since: Annotated[datetime | None, typer.Option("--since")] = None,
+    output_dir: Annotated[Path, typer.Option("--output-dir")] = Path("reports"),
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Generate security reports from stored alerts and events."""
+
+    selected = format_name.lower()
+    if selected not in {"json", "csv", "html", "all"}:
+        console.print("[red]Format must be json, csv, html, or all[/red]")
+        raise typer.Exit(code=2)
+    engine, _ = _alerts_session(config_path)
+    paths: list[Path] = []
+    with Session(engine) as session:
+        if selected in {"json", "all"}:
+            data = generate_json_report(session, since, output_dir=output_dir)
+            paths.append(Path(str(data["report_path"])))
+        if selected in {"csv", "all"}:
+            paths.append(generate_csv_report(session, since, output_dir=output_dir))
+        if selected in {"html", "all"}:
+            paths.append(generate_html_report(session, since, output_dir=output_dir))
+    for path in paths:
+        console.print(f"Report written: {path}")
 
 
 if __name__ == "__main__":

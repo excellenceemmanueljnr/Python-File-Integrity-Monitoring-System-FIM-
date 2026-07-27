@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Security-focused file integrity monitoring primitives"
 requires-python = ">=3.10"
 dependencies = [
+  "jinja2>=3.1,<4",
   "pydantic>=2.0,<3",
   "pyyaml>=6,<7",
   "sqlmodel>=0.0.22,<1",
