@@ -122,6 +122,9 @@ def scan(
         rules = load_detection_config(DEFAULT_RULES)
         rules.database_path = config.database_path
         alerts = create_alerts(result.events, rules, session)
+        severity_counts: dict[str, int] = {}
+        for alert in alerts:
+            severity_counts[alert.severity] = severity_counts.get(alert.severity, 0) + 1
         session.commit()
     console.print(f"Scan complete — {len(result.events)} changes detected")
     table = Table("Change type", "Count")
@@ -129,10 +132,7 @@ def scan(
         table.add_row(change_type, str(count))
     console.print(table)
     console.print(f"Scan ID: {result.scan_id[:8]}")
-    if alerts:
-        severity_counts: dict[str, int] = {}
-        for alert in alerts:
-            severity_counts[alert.severity] = severity_counts.get(alert.severity, 0) + 1
+    if severity_counts:
         console.print(
             "Alerts: "
             + ", ".join(f"{key}={value}" for key, value in sorted(severity_counts.items()))

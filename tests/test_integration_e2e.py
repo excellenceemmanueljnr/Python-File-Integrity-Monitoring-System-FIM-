@@ -31,6 +31,8 @@ def test_full_baseline_scan_report_scenario(tmp_path: Path) -> None:
     scan = runner.invoke(app, ["--config", str(config), "scan", str(root)])
     assert scan.exit_code == 1
     assert "4 changes detected" in scan.output
+    assert "Traceback" not in scan.output
+    assert "Alerts:" in scan.output
     reports = tmp_path / "reports"
     report = runner.invoke(
         app,
