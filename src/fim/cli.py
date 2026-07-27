@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
 from rich.table import Table
+from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
 from fim.config import FimConfig, FimConfigError, load_config
@@ -16,11 +18,19 @@ from fim.detections.rules import load_detection_config
 from fim.integrity.baseline import FIMBaselineError, create_baseline, update_baseline
 from fim.integrity.comparator import compare_to_baseline
 from fim.models.baseline import BaselineSummary
-from fim.storage.database import init_db
+from fim.models.event import AuditLog
+from fim.storage.database import (
+    get_alert,
+    init_db,
+    list_alerts,
+    update_alert_status,
+)
 
 app = typer.Typer(help="Security-focused file integrity monitoring.")
 baseline_app = typer.Typer(help="Create and update trusted filesystem snapshots.")
 app.add_typer(baseline_app, name="baseline")
+alerts_app = typer.Typer(help="Inspect and manage detection alerts.")
+app.add_typer(alerts_app, name="alerts")
 console = Console()
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yml"
 DEFAULT_RULES = Path(__file__).resolve().parents[2] / "config" / "detection-rules.yml"
@@ -108,6 +118,99 @@ def scan(
         )
     if result.events:
         raise typer.Exit(code=1)
+
+
+def _alerts_session(config_path: Path) -> tuple[Engine, FimConfig]:
+    config = _config(config_path)
+    return init_db(config.database_path), config
+
+
+@alerts_app.command("list")
+def alerts_list(
+    status: Annotated[str | None, typer.Option("--status")] = None,
+    severity: Annotated[str | None, typer.Option("--severity")] = None,
+    since: Annotated[datetime | None, typer.Option("--since")] = None,
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """List alerts with optional filters."""
+
+    engine, _ = _alerts_session(config_path)
+    with Session(engine) as session:
+        alerts = list_alerts(session, status=status, severity=severity, since=since)
+        table = Table("ID", "Rule", "Severity", "File", "Status")
+        for alert in alerts:
+            table.add_row(
+                str(alert.id), alert.rule_id, alert.severity, alert.file_path, alert.status
+            )
+        console.print(table)
+
+
+@alerts_app.command("show")
+def alerts_show(
+    alert_id: int,
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Show full details for an alert."""
+
+    engine, _ = _alerts_session(config_path)
+    with Session(engine) as session:
+        alert = get_alert(session, alert_id)
+        if alert is None:
+            console.print(f"[red]Alert {alert_id} not found[/red]")
+            raise typer.Exit(code=2)
+        for key, value in alert.model_dump().items():
+            console.print(f"{key}: {value}")
+
+
+def _transition(alert_id: int, status: str, note: str | None, config_path: Path) -> None:
+    engine, _ = _alerts_session(config_path)
+    with Session(engine) as session:
+        try:
+            alert = update_alert_status(session, alert_id, status, note)
+        except LookupError as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=2) from exc
+        session.add(
+            AuditLog(
+                action="alert.status_changed",
+                reason=note.strip() if note and note.strip() else f"Status changed to {status}",
+                actor="cli",
+            )
+        )
+        session.commit()
+        console.print(f"Alert {alert.id} status: {status}")
+
+
+@alerts_app.command("resolve")
+def alerts_resolve(
+    alert_id: int,
+    note: Annotated[str, typer.Option("--note")],
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Resolve an alert with an analyst note."""
+
+    _transition(alert_id, "Resolved", note, config_path)
+
+
+@alerts_app.command("false-positive")
+def alerts_false_positive(
+    alert_id: int,
+    note: Annotated[str, typer.Option("--note")],
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Mark an alert as a false positive with a note."""
+
+    _transition(alert_id, "False Positive", note, config_path)
+
+
+@alerts_app.command("investigate")
+def alerts_investigate(
+    alert_id: int,
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Move an alert into investigation."""
+
+    _transition(alert_id, "Investigating", None, config_path)
 
 
 if __name__ == "__main__":
