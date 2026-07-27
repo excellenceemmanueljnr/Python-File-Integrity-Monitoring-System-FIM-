@@ -1,8 +1,6 @@
 # Python File Integrity Monitor
 
-[![Security and Quality](https://github.com/OWNER/python-file-integrity-monitor/actions/workflows/security.yml/badge.svg)](https://github.com/OWNER/python-file-integrity-monitor/actions/workflows/security.yml)
-
-> Replace `OWNER` after publishing the repository to GitHub.
+[![Security and Quality](https://github.com/excellenceemmanueljnr/python-file-integrity-monitor/actions/workflows/security.yml/badge.svg)](https://github.com/excellenceemmanueljnr/python-file-integrity-monitor/actions/workflows/security.yml)
 
 ## Project Overview
 
@@ -55,7 +53,7 @@ boundaries.
 ## Installation
 
 ```bash
-git clone https://github.com/OWNER/python-file-integrity-monitor.git
+git clone https://github.com/excellenceemmanueljnr/python-file-integrity-monitor.git
 cd python-file-integrity-monitor
 python3.12 -m venv .venv
 . .venv/bin/activate
