@@ -103,16 +103,12 @@ def _hash_current(metadata: FileMetadata, config: FimConfig) -> str | None:
     if metadata.size > config.max_file_size_bytes:
         return None
     try:
-        return compute_sha256(
-            metadata.path, max_file_size_bytes=config.max_file_size_bytes
-        )
+        return compute_sha256(metadata.path, max_file_size_bytes=config.max_file_size_bytes)
     except FIMHashingError:
         return None
 
 
-def compare_to_baseline(
-    root_path: Path, config: FimConfig, session: Session
-) -> ComparisonResult:
+def compare_to_baseline(root_path: Path, config: FimConfig, session: Session) -> ComparisonResult:
     """Diff a tree against baseline rows and persist classified events.
 
     Regular files with unchanged size and modification time take the fast path

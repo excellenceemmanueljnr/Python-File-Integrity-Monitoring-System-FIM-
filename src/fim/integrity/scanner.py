@@ -104,4 +104,3 @@ def collect_metadata(path: Path, *, allowed_root: Path | None = None) -> FileMet
         symlink_target=target,
         file_type=_file_type(details.st_mode),
     )
-

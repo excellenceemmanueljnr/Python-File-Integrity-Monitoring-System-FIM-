@@ -1,0 +1,23 @@
+rules:
+  FIM-001: {enabled: true}
+  FIM-002: {enabled: true}
+  FIM-003: {enabled: true}
+  FIM-004: {enabled: true}
+  FIM-005: {enabled: true}
+  FIM-006: {enabled: true}
+  FIM-007: {enabled: true}
+  FIM-008: {enabled: true}
+  FIM-009: {enabled: true}
+  FIM-010: {enabled: true}
+critical_files:
+  - "*.conf"
+  - "*password*"
+  - "*.env"
+  - "security_policy.txt"
+executable_extensions: [".exe", ".sh", ".py", ".bin"]
+web_roots: ["/var/www"]
+log_paths: ["/var/log"]
+suspicious_patterns: ["*backdoor*", "*.tmp-*"]
+expected_dev_directories: ["/src", "/tests", "/scripts"]
+bulk_change_threshold: 20
+bulk_change_window_seconds: 60

@@ -1,2 +1,1 @@
 """Python File Integrity Monitor."""
-

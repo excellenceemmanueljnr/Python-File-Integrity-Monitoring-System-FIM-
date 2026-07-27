@@ -10,6 +10,8 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
+from fim.models.alert import Alert as Alert
+
 # Import table modules before create_all so their metadata is registered.
 from fim.models.baseline import BaselineFile as BaselineFile
 from fim.models.event import AuditLog as AuditLog

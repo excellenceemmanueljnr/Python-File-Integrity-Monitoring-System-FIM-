@@ -48,4 +48,3 @@ def test_broken_symlink_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(FIMHashingError, match="broken symlink"):
         compute_sha256(link)
-

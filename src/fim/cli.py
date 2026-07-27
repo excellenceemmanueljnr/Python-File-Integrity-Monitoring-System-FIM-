@@ -11,6 +11,8 @@ from rich.table import Table
 from sqlmodel import Session
 
 from fim.config import FimConfig, FimConfigError, load_config
+from fim.detections.pipeline import create_alerts
+from fim.detections.rules import load_detection_config
 from fim.integrity.baseline import FIMBaselineError, create_baseline, update_baseline
 from fim.integrity.comparator import compare_to_baseline
 from fim.models.baseline import BaselineSummary
@@ -21,6 +23,7 @@ baseline_app = typer.Typer(help="Create and update trusted filesystem snapshots.
 app.add_typer(baseline_app, name="baseline")
 console = Console()
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yml"
+DEFAULT_RULES = Path(__file__).resolve().parents[2] / "config" / "detection-rules.yml"
 
 
 def _summary_table(summary: BaselineSummary) -> Table:
@@ -85,6 +88,9 @@ def scan(
     engine = init_db(config.database_path)
     with Session(engine) as session:
         result = compare_to_baseline(path, config, session)
+        rules = load_detection_config(DEFAULT_RULES)
+        rules.database_path = config.database_path
+        alerts = create_alerts(result.events, rules, session)
         session.commit()
     console.print(f"Scan complete — {len(result.events)} changes detected")
     table = Table("Change type", "Count")
@@ -92,6 +98,14 @@ def scan(
         table.add_row(change_type, str(count))
     console.print(table)
     console.print(f"Scan ID: {result.scan_id[:8]}")
+    if alerts:
+        severity_counts: dict[str, int] = {}
+        for alert in alerts:
+            severity_counts[alert.severity] = severity_counts.get(alert.severity, 0) + 1
+        console.print(
+            "Alerts: "
+            + ", ".join(f"{key}={value}" for key, value in sorted(severity_counts.items()))
+        )
     if result.events:
         raise typer.Exit(code=1)
 

@@ -47,4 +47,3 @@ def test_load_config_uses_safe_load(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     load_config(config_file)
 
     assert called
-
