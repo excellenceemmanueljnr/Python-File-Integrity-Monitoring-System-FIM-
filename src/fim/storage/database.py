@@ -1,0 +1,46 @@
+"""SQLite setup and scoped SQLModel sessions."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, SQLModel, create_engine
+
+# Import table modules before create_all so their metadata is registered.
+from fim.models.baseline import BaselineFile as BaselineFile
+from fim.models.event import AuditLog as AuditLog
+
+
+def create_db_engine(database_path: Path) -> Engine:
+    """Create an engine for an explicit SQLite path."""
+
+    resolved = database_path.expanduser().absolute()
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    return create_engine(f"sqlite:///{resolved}", connect_args={"check_same_thread": False})
+
+
+def init_db(database_path: Path) -> Engine:
+    """Create all tables and restrict the database file to its owner."""
+
+    engine = create_db_engine(database_path)
+    SQLModel.metadata.create_all(engine)
+    os.chmod(database_path.expanduser().absolute(), 0o600)
+    return engine
+
+
+@contextmanager
+def session_scope(database_path: Path) -> Iterator[Session]:
+    """Yield a transaction-scoped session, rolling back on failure."""
+
+    engine = init_db(database_path)
+    with Session(engine) as session:
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise

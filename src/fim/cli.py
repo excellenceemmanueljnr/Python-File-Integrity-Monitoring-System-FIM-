@@ -1,0 +1,75 @@
+"""Command-line interface for FIM."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from fim.config import FimConfig, FimConfigError, load_config
+from fim.integrity.baseline import FIMBaselineError, create_baseline, update_baseline
+from fim.models.baseline import BaselineSummary
+
+app = typer.Typer(help="Security-focused file integrity monitoring.")
+baseline_app = typer.Typer(help="Create and update trusted filesystem snapshots.")
+app.add_typer(baseline_app, name="baseline")
+console = Console()
+DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yml"
+
+
+def _summary_table(summary: BaselineSummary) -> Table:
+    table = Table(show_header=False)
+    table.add_row("Files scanned", str(summary.total_files))
+    table.add_row("Files skipped", str(summary.skipped_files))
+    table.add_row("Total size", f"{summary.total_size / (1024 * 1024):.2f} MB")
+    table.add_row("Duration", f"{summary.duration:.2f}s")
+    table.add_row("Database", str(summary.database_path))
+    return table
+
+
+def _config(path: Path) -> FimConfig:
+    try:
+        return load_config(path)
+    except FimConfigError as exc:
+        console.print(f"[red]Configuration error:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+
+@baseline_app.command("create")
+def baseline_create(
+    path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Create a trusted baseline for PATH."""
+
+    try:
+        summary = create_baseline(path, _config(config_path))
+    except FIMBaselineError as exc:
+        console.print(f"[red]Baseline error:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print("[green]Baseline created[/green]")
+    console.print(_summary_table(summary))
+
+
+@baseline_app.command("update")
+def baseline_update(
+    path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+    reason: Annotated[str, typer.Option("--reason", help="Required audit justification.")],
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Replace a trusted baseline with an audited reason."""
+
+    try:
+        summary = update_baseline(path, reason, _config(config_path))
+    except FIMBaselineError as exc:
+        console.print(f"[red]Baseline error:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print("[green]Baseline updated[/green]")
+    console.print(_summary_table(summary))
+
+
+if __name__ == "__main__":
+    app()

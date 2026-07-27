@@ -1,0 +1,6 @@
+monitored_paths: []
+exclude_patterns: []
+hash_algorithms:
+  - sha256
+max_file_size_mb: 500
+database_path: fim.db
