@@ -19,6 +19,7 @@ from fim.integrity.baseline import FIMBaselineError, create_baseline, update_bas
 from fim.integrity.comparator import compare_to_baseline
 from fim.models.baseline import BaselineSummary
 from fim.models.event import AuditLog
+from fim.monitoring.watcher import start_monitoring
 from fim.reporting.csv_report import generate_csv_report
 from fim.reporting.html_report import generate_html_report
 from fim.reporting.json_report import generate_json_report
@@ -241,6 +242,23 @@ def report(
             paths.append(generate_html_report(session, since, output_dir=output_dir))
     for path in paths:
         console.print(f"Report written: {path}")
+
+
+@app.command("monitor")
+def monitor(
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+) -> None:
+    """Monitor all configured paths in real time."""
+
+    config = _config(config_path)
+    if not config.monitored_paths:
+        console.print("[red]No monitored_paths are configured[/red]")
+        raise typer.Exit(code=2)
+    rules = load_detection_config(DEFAULT_RULES)
+    rules.database_path = config.database_path
+    engine = init_db(config.database_path)
+    with Session(engine) as session:
+        start_monitoring(config.monitored_paths, config, rules, session, console=console)
 
 
 if __name__ == "__main__":
