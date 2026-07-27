@@ -38,6 +38,22 @@ app.add_typer(alerts_app, name="alerts")
 console = Console()
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "default.yml"
 DEFAULT_RULES = Path(__file__).resolve().parents[2] / "config" / "detection-rules.yml"
+GLOBAL_CONFIG_PATH = DEFAULT_CONFIG
+
+
+@app.callback()
+def main(
+    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    verbose: Annotated[bool, typer.Option("--verbose")] = False,
+    quiet: Annotated[bool, typer.Option("--quiet")] = False,
+) -> None:
+    """Configure global FIM command options."""
+
+    global GLOBAL_CONFIG_PATH
+    GLOBAL_CONFIG_PATH = config_path
+    if verbose and quiet:
+        console.print("[red]--verbose and --quiet are mutually exclusive[/red]")
+        raise typer.Exit(code=2)
 
 
 def _summary_table(summary: BaselineSummary) -> Table:
@@ -50,9 +66,10 @@ def _summary_table(summary: BaselineSummary) -> Table:
     return table
 
 
-def _config(path: Path) -> FimConfig:
+def _config(path: Path | None = None) -> FimConfig:
+    selected = path or GLOBAL_CONFIG_PATH
     try:
-        return load_config(path)
+        return load_config(selected)
     except FimConfigError as exc:
         console.print(f"[red]Configuration error:[/red] {exc}")
         raise typer.Exit(code=2) from exc
@@ -61,7 +78,7 @@ def _config(path: Path) -> FimConfig:
 @baseline_app.command("create")
 def baseline_create(
     path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Create a trusted baseline for PATH."""
 
@@ -78,7 +95,7 @@ def baseline_create(
 def baseline_update(
     path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
     reason: Annotated[str, typer.Option("--reason", help="Required audit justification.")],
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Replace a trusted baseline with an audited reason."""
 
@@ -94,7 +111,7 @@ def baseline_update(
 @app.command("scan")
 def scan(
     path: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Compare PATH with its trusted baseline."""
 
@@ -124,7 +141,7 @@ def scan(
         raise typer.Exit(code=1)
 
 
-def _alerts_session(config_path: Path) -> tuple[Engine, FimConfig]:
+def _alerts_session(config_path: Path | None) -> tuple[Engine, FimConfig]:
     config = _config(config_path)
     return init_db(config.database_path), config
 
@@ -134,7 +151,7 @@ def alerts_list(
     status: Annotated[str | None, typer.Option("--status")] = None,
     severity: Annotated[str | None, typer.Option("--severity")] = None,
     since: Annotated[datetime | None, typer.Option("--since")] = None,
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """List alerts with optional filters."""
 
@@ -152,7 +169,7 @@ def alerts_list(
 @alerts_app.command("show")
 def alerts_show(
     alert_id: int,
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Show full details for an alert."""
 
@@ -166,7 +183,7 @@ def alerts_show(
             console.print(f"{key}: {value}")
 
 
-def _transition(alert_id: int, status: str, note: str | None, config_path: Path) -> None:
+def _transition(alert_id: int, status: str, note: str | None, config_path: Path | None) -> None:
     engine, _ = _alerts_session(config_path)
     with Session(engine) as session:
         try:
@@ -189,7 +206,7 @@ def _transition(alert_id: int, status: str, note: str | None, config_path: Path)
 def alerts_resolve(
     alert_id: int,
     note: Annotated[str, typer.Option("--note")],
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Resolve an alert with an analyst note."""
 
@@ -200,7 +217,7 @@ def alerts_resolve(
 def alerts_false_positive(
     alert_id: int,
     note: Annotated[str, typer.Option("--note")],
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Mark an alert as a false positive with a note."""
 
@@ -210,7 +227,7 @@ def alerts_false_positive(
 @alerts_app.command("investigate")
 def alerts_investigate(
     alert_id: int,
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Move an alert into investigation."""
 
@@ -222,7 +239,7 @@ def report(
     format_name: Annotated[str, typer.Option("--format", help="json, csv, html, or all")] = "all",
     since: Annotated[datetime | None, typer.Option("--since")] = None,
     output_dir: Annotated[Path, typer.Option("--output-dir")] = Path("reports"),
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Generate security reports from stored alerts and events."""
 
@@ -246,7 +263,7 @@ def report(
 
 @app.command("monitor")
 def monitor(
-    config_path: Annotated[Path, typer.Option("--config")] = DEFAULT_CONFIG,
+    config_path: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
     """Monitor all configured paths in real time."""
 

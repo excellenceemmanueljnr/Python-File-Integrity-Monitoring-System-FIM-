@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -60,6 +61,19 @@ def load_config(path: Path) -> FimConfig:
     if not isinstance(raw, dict):
         raise FimConfigError("Configuration root must be a YAML mapping")
     try:
-        return FimConfig.model_validate(raw)
+        config = FimConfig.model_validate(raw)
     except ValidationError as exc:
         raise FimConfigError(f"Invalid FIM configuration: {exc}") from exc
+    override = os.getenv("FIM_DATABASE_PATH")
+    if override:
+        config.database_path = Path(override)
+    resolved_monitored: list[Path] = []
+    for monitored_path in config.monitored_paths:
+        candidate = (
+            monitored_path if monitored_path.is_absolute() else path.parent / monitored_path
+        ).resolve()
+        if not candidate.exists():
+            raise FimConfigError(f"Configured monitored path does not exist: {candidate}")
+        resolved_monitored.append(candidate)
+    config.monitored_paths = resolved_monitored
+    return config

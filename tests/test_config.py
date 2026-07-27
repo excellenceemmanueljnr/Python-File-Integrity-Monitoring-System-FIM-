@@ -47,3 +47,28 @@ def test_load_config_uses_safe_load(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     load_config(config_file)
 
     assert called
+
+
+def test_database_environment_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_file = tmp_path / "fim.yml"
+    config_file.write_text("database_path: yaml.db\n")
+    override = tmp_path / "environment.db"
+    monkeypatch.setenv("FIM_DATABASE_PATH", str(override))
+
+    assert load_config(config_file).database_path == override
+
+
+def test_missing_monitored_path_has_friendly_error(tmp_path: Path) -> None:
+    config_file = tmp_path / "fim.yml"
+    config_file.write_text("monitored_paths: [missing]\n")
+
+    with pytest.raises(FimConfigError, match="does not exist"):
+        load_config(config_file)
+
+
+def test_malformed_yaml_has_friendly_error(tmp_path: Path) -> None:
+    config_file = tmp_path / "fim.yml"
+    config_file.write_text("invalid: [yaml\n")
+
+    with pytest.raises(FimConfigError, match="Invalid YAML"):
+        load_config(config_file)
