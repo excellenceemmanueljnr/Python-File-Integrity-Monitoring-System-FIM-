@@ -17,6 +17,7 @@ from fim.integrity.scanner import FIMPathError, collect_metadata
 from fim.models.baseline import BaselineFile, BaselineSummary
 from fim.models.event import AuditLog
 from fim.storage.database import session_scope
+from fim.utils.paths import FIMPathValidationError, resolve_and_validate
 
 
 class FIMBaselineError(ValueError):
@@ -41,8 +42,9 @@ def _next_version(session: Session) -> int:
 def _capture(root_path: Path, config: FimConfig, session: Session) -> BaselineSummary:
     started = time.perf_counter()
     try:
-        root = root_path.expanduser().resolve(strict=True)
-    except OSError as exc:
+        candidate = root_path.expanduser().absolute()
+        root = resolve_and_validate(candidate, [candidate])
+    except (OSError, FIMPathValidationError) as exc:
         raise FIMBaselineError(f"Cannot scan root {root_path}: {exc}") from exc
     if not root.is_dir():
         raise FIMBaselineError(f"Baseline root is not a directory: {root}")

@@ -21,7 +21,9 @@ fim = "fim.cli:app"
 
 [project.optional-dependencies]
 dev = [
+  "bandit>=1.7",
   "mypy>=1.10",
+  "pip-audit>=2.7",
   "pytest>=8",
   "ruff>=0.5",
   "types-PyYAML>=6",

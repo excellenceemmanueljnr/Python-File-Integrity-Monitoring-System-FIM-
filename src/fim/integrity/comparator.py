@@ -19,6 +19,7 @@ from fim.integrity.hasher import FIMHashingError, compute_sha256
 from fim.integrity.scanner import FIMPathError, collect_metadata
 from fim.models.baseline import BaselineFile, FileMetadata
 from fim.models.event import ChangeType, Event
+from fim.utils.paths import resolve_and_validate
 
 
 class ComparisonResult(BaseModel):
@@ -117,7 +118,8 @@ def compare_to_baseline(root_path: Path, config: FimConfig, session: Session) ->
     """
 
     started = time.perf_counter()
-    root = root_path.expanduser().resolve(strict=True)
+    root_candidate = root_path.expanduser().absolute()
+    root = resolve_and_validate(root_candidate, [root_candidate])
     if not root.is_dir():
         raise ValueError(f"Scan root is not a directory: {root}")
     scan_id = str(uuid.uuid4())

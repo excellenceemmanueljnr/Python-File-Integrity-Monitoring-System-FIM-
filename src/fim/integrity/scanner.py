@@ -10,40 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fim.models.baseline import FileMetadata, FileType
+from fim.utils.paths import FIMPathValidationError, resolve_and_validate
 
 
-class FIMPathError(ValueError):
+class FIMPathError(FIMPathValidationError):
     """Raised when a path is invalid or escapes its allowed root."""
-
-
-def _is_relative_to(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-    except ValueError:
-        return False
-    return True
-
-
-def _validate_path(path: Path, allowed_root: Path) -> Path:
-    if "\x00" in os.fspath(path):
-        raise FIMPathError("Path contains a null byte")
-
-    root = allowed_root.expanduser().resolve(strict=True)
-    lexical_path = path.expanduser()
-    if not lexical_path.is_absolute():
-        lexical_path = root / lexical_path
-    absolute = Path(os.path.abspath(lexical_path))
-    if not _is_relative_to(absolute, root):
-        raise FIMPathError(f"Path escapes allowed root {root}: {path}")
-
-    if absolute.is_symlink():
-        try:
-            target = absolute.resolve(strict=True)
-        except (OSError, RuntimeError) as exc:
-            raise FIMPathError(f"Broken or invalid symlink: {absolute}") from exc
-        if not _is_relative_to(target, root):
-            raise FIMPathError(f"Symlink target escapes allowed root {root}: {absolute}")
-    return absolute
 
 
 def _name_for_uid(uid: int) -> str | None:
@@ -80,7 +51,17 @@ def collect_metadata(path: Path, *, allowed_root: Path | None = None) -> FileMet
     """
 
     root = allowed_root if allowed_root is not None else path.expanduser().absolute().parent
-    candidate = _validate_path(path, root)
+    lexical = path.expanduser()
+    if not lexical.is_absolute():
+        lexical = root / lexical
+    try:
+        candidate = resolve_and_validate(lexical, [root], preserve_symlink=True)
+    except FIMPathValidationError as exc:
+        if lexical.is_symlink() and "escapes allowed roots" in str(exc):
+            raise FIMPathError(f"Symlink target escapes allowed root: {lexical}") from exc
+        if lexical.is_symlink():
+            raise FIMPathError(f"Broken or invalid symlink: {lexical}") from exc
+        raise FIMPathError(str(exc)) from exc
     try:
         details = os.lstat(candidate)
         is_symlink = stat.S_ISLNK(details.st_mode)

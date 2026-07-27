@@ -12,6 +12,7 @@ from watchdog.observers import Observer
 from fim.config import FimConfig
 from fim.detections.rules import DetectionConfig
 from fim.monitoring.handlers import FIMEventHandler
+from fim.utils.paths import resolve_and_validate
 
 
 def start_monitoring(
@@ -27,7 +28,8 @@ def start_monitoring(
     output = console or Console()
     observer = Observer()
     for path in paths:
-        root = path.expanduser().resolve(strict=True)
+        candidate = path.expanduser().absolute()
+        root = resolve_and_validate(candidate, [candidate])
         handler = FIMEventHandler(root, config, detection_config, session, console=output)
         observer.schedule(handler, str(root), recursive=True)
     observer.start()
